@@ -15,6 +15,7 @@ layout_lock = threading.Lock()
 chat_lock = threading.Lock()
 chat_messages = []
 chat_sequence = 0
+chat_state = {'revision':'', 'cards':[]}
 
 def write_layout(rectangles, width, height):
     lines = ['1', f'{width} {height}', str(len(rectangles))]
@@ -43,11 +44,16 @@ class Handler(SimpleHTTPRequestHandler):
                 messages = list(chat_messages)
             self.send_json(messages)
             return
+        if self.path == '/api/state':
+            with chat_lock:
+                state = dict(chat_state)
+            self.send_json(state)
+            return
         super().do_GET()
 
     def do_POST(self):
-        global chat_sequence
-        if self.path not in ('/api/layout', '/api/chat'):
+        global chat_sequence, chat_state
+        if self.path not in ('/api/layout', '/api/chat', '/api/state'):
             self.send_error(404)
             return
         expected = f'http://{self.headers.get("Host", "")}'
@@ -56,9 +62,24 @@ class Handler(SimpleHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= 16000:
+            if not 0 < size <= 100000:
                 raise ValueError('size')
             data = json.loads(self.rfile.read(size))
+            if self.path == '/api/state':
+                cards = data['cards']
+                if not isinstance(cards, list) or len(cards) > 16:
+                    raise ValueError('cards')
+                for card in cards:
+                    for key, limit in [('user',100),('text',2000),('badges',1000),('id',200)]:
+                        if not isinstance(card.get(key, ''), str) or len(card.get(key, '')) > limit:
+                            raise ValueError('card')
+                    if len(card['rect']) != 4 or not all(isinstance(v,(int,float)) and math.isfinite(v) and 0 <= v <= 1 for v in card['rect']):
+                        raise ValueError('rect')
+                revision = str(data['revision'])[:100]
+                with chat_lock:
+                    chat_state = {'revision':revision,'cards':cards}
+                self.send_json({'ok':True})
+                return
             if self.path == '/api/chat':
                 message = {}
                 for key, limit in [('user',100),('text',2000),('badges',1000),('id',200)]:

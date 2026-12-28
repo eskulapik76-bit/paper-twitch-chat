@@ -296,19 +296,21 @@ if (channel && !textMask) connect();
 if (params.get('demo') === '1' && !textMask) {
   addMessage('ContrastTest', 'Проверка стекла: светлый текст на тёмном фоне и тёмный на светлом.', 'vip/1');
 }
-let maskSequence = 0, maskBusy = false;
+let maskRevision = '', maskBusy = false;
 const maskTimer = textMask ? setInterval(async () => {
   if (maskBusy) return;
   maskBusy = true;
   try {
-    const response = await fetch('/api/chat', {cache:'no-store'});
+    const response = await fetch('/api/state', {cache:'no-store'});
     if (!response.ok) return;
-    const messages = await response.json();
-    for (const message of messages) {
-      if (message.seq <= maskSequence) continue;
+    const state = await response.json();
+    if (state.revision === maskRevision) return;
+    chat.replaceChildren();
+    for (const message of state.cards) {
       addMessage(message.user, message.text, message.badges, message.id);
-      maskSequence = message.seq;
+
     }
+    maskRevision = state.revision;
   } catch {} finally { maskBusy = false; }
 }, 100) : null;
 window.addEventListener('pagehide', () => {

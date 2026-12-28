@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Листок — Twitch Chat для OBS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="stage" aria-label="Предпросмотр чата">
+    <div class="paper-stack" id="chat" aria-live="polite"></div>
+  </main>
+  <aside class="controls">
+    <div class="brand"><span class="brand-icon">✳</span><div><strong>Листок</strong><small>чат для OBS</small></div></div>
+    <div class="status"><i></i> Демо-режим</div>
+    <label for="channel">Канал Twitch</label>
+    <div class="input-row"><span>@</span><input id="channel" placeholder="имя_канала" autocomplete="off"><button id="connect">Подключить</button></div>
+    <p class="hint">Подключение к публичному чату через IRC. Авторизация не нужна.</p>
+    <div class="divider"></div>
+    <label>Предпросмотр</label>
+    <button class="sample" id="sample">＋ Добавить тестовое сообщение</button>
+    <div class="divider"></div>
+    <label>Ссылка для OBS</label>
+    <div class="url-box"><code id="overlay-url">file://…/index.html</code><button id="copy" title="Копировать">⧉</button></div>
+    <p class="hint">В OBS: «Источники» → «Браузер» → укажите локальный файл <b>index.html</b>. Размер: 500 × 700.</p>
+    <div class="footer">Бумага раскрывается — разговор оживает.</div>
+  </aside>
+  <script src="app.js"></script>
+</body>
+</html>

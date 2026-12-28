@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parent
 PORT = int(os.environ.get('CHAT_PORT', '8765'))
 LAYOUT = ROOT / 'runtime' / 'layout.txt'
 layout_lock = threading.Lock()
+chat_lock = threading.Lock()
+chat_messages = []
+chat_sequence = 0
 
 def write_layout(rectangles, width, height):
     lines = ['1', f'{width} {height}', str(len(rectangles))]
@@ -32,10 +35,16 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == '/health':
             self.send_json({'app': 'paper-twitch-chat', 'version': 2})
             return
+        if self.path == '/api/chat':
+            with chat_lock:
+                messages = list(chat_messages)
+            self.send_json(messages)
+            return
         super().do_GET()
 
     def do_POST(self):
-        if self.path != '/api/layout':
+        global chat_sequence
+        if self.path not in ('/api/layout', '/api/chat'):
             self.send_error(404)
             return
         expected = f'http://{self.headers.get("Host", "")}'
@@ -47,6 +56,20 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0 < size <= 16000:
                 raise ValueError('size')
             data = json.loads(self.rfile.read(size))
+            if self.path == '/api/chat':
+                message = {}
+                for key, limit in [('user',100),('text',2000),('badges',1000),('id',200)]:
+                    value = data.get(key, '')
+                    if not isinstance(value, str) or len(value) > limit:
+                        raise ValueError('message')
+                    message[key] = value
+                with chat_lock:
+                    chat_sequence += 1
+                    message['seq'] = chat_sequence
+                    chat_messages.append(message)
+                    del chat_messages[:-16]
+                self.send_json({'ok':True})
+                return
             width, height = int(data['width']), int(data['height'])
             if not (1 <= width <= 16384 and 1 <= height <= 16384):
                 raise ValueError('viewport')

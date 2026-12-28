@@ -13,15 +13,22 @@ if client.get_stream_status().output_active or client.get_record_status().output
 if 'liquid-chat-glass' not in client.get_source_filter_kind_list().source_filter_kinds:
     raise SystemExit('Plugin is not loaded. Restart OBS normally, then retry.')
 
-scene = 'Liquid Glass - TEST'
-background = 'Liquid Glass - test background'
-browser = 'Liquid Glass - chat'
+scene = 'Liquid Glass Adaptive - TEST'
+mask_scene = 'Liquid Glass Adaptive - MASK'
+background = 'Liquid Glass Adaptive - test background'
+browser = 'Liquid Glass Adaptive - chat'
+mask_name = 'Liquid Glass - text mask'
 if any(s['sceneName'] == scene for s in client.get_scene_list().scenes):
     raise SystemExit('Test scene already exists; refusing to overwrite it.')
 
 video = client.get_video_settings()
 width, height = video.base_width, video.base_height
 client.create_scene(scene)
+client.create_scene(mask_scene)
+client.create_input(mask_scene, mask_name, 'browser_source', {
+    'url':'http://127.0.0.1:8765/overlay.html?theme=glass&mask=1',
+    'width':500, 'height':700, 'shutdown':False,
+}, True)
 client.create_input(scene, background, 'browser_source', {
     'url':'http://127.0.0.1:8765/glass-test-background.html',
     'width':width, 'height':height, 'shutdown':False,
@@ -31,7 +38,8 @@ client.create_source_filter(background, 'Liquid Glass refraction', 'liquid-chat-
     'layout_path':str(ROOT / 'runtime' / 'layout.txt'),
     'overlay_x':float(x), 'overlay_y':float(y),
     'overlay_width':500.0, 'overlay_height':700.0,
-    'radius':28.0,'refraction':12.0,'blur':5.0,'tint':0.18,'highlight':0.35,
+    'radius':26.0,'refraction':12.0,'blur':5.0,'tint':0.16,'highlight':0.28,
+    'text_source':mask_name,
 })
 client.create_input(scene, browser, 'browser_source', {
     'url':'http://127.0.0.1:8765/overlay.html?channel=strypoff13&theme=glass&native=1',

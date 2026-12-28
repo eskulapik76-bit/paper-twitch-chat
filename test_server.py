@@ -42,6 +42,18 @@ class LayoutTests(unittest.TestCase):
             self.request({'width':500,'height':700,'rects':[]}, 'https://example.com')
         self.assertEqual(error.exception.code, 403)
 
+    def test_chat_bridge(self):
+        message = {'user':'tester','text':'White on black','badges':'vip/1','id':'test'}
+        request = Request(self.address + '/api/chat', data=json.dumps(message).encode(), headers={
+            'Content-Type':'application/json','X-Chat-Layout':'1','Origin':self.address,
+        })
+        with urlopen(request) as response:
+            self.assertEqual(response.status, 200)
+        with urlopen(self.address + '/api/chat') as response:
+            messages = json.load(response)
+        self.assertEqual(messages[-1]['text'], message['text'])
+        self.assertGreater(messages[-1]['seq'], 0)
+
     def test_reject_invalid_rectangle(self):
         with self.assertRaises(HTTPError) as error:
             self.request({'width':500,'height':700,'rects':[[0,0,float('nan'),1]]})

@@ -12,6 +12,8 @@ document.querySelector('#theme').value = theme;
 document.querySelector('#glass-note').hidden = theme !== 'glass';
 const nativeGlass = params.get('native') === '1' && overlay && theme === 'glass';
 if (nativeGlass) document.body.classList.add('native-glass');
+const textMask = params.get('mask') === '1' && overlay && theme === 'glass';
+if (textMask) document.body.classList.add('text-mask');
 const samples = [
   {name:'paper_moon',text:'Какой уютный чат получился ✨',badges:'vip/1'},
   {name:'mossyfox',text:'Всем привет! Как вам новый стрим?',badges:''},
@@ -93,6 +95,9 @@ function addMessage(user, text, badges = '', id = '') {
   card.className = 'message';
   card.dataset.id = id;
   card.dataset.user = user.toLowerCase();
+  if (nativeGlass && !textMask) {
+    fetch('/api/chat', {method:'POST',headers:{'Content-Type':'application/json','X-Chat-Layout':'1'},body:JSON.stringify({user,text,badges,id})}).catch(() => {});
+  }
   const content = document.createElement('div');
   content.className = 'message-content';
   const meta = document.createElement('div');
@@ -123,7 +128,7 @@ function addMessage(user, text, badges = '', id = '') {
   }
   if (theme === 'paper') window.animatePaper?.(card);
   else {
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!nativeGlass && !textMask && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       for (const [oldCard, top] of oldPositions) {
         if (!oldCard.isConnected) continue;
         const delta = top - oldCard.getBoundingClientRect().top;
@@ -137,18 +142,10 @@ function decorateGlass(card) {
   pane.className = 'glass-pane';
   pane.setAttribute('aria-hidden', 'true');
   card.prepend(pane);
-  const heading = document.createElement('div');
-  heading.className = 'notification-heading';
-  const icon = document.createElement('span');
-  icon.className = 'notification-app';
-  icon.textContent = '▣';
-  const title = document.createElement('span');
-  title.textContent = 'TWITCH';
   const time = document.createElement('span');
   time.className = 'notification-time';
   time.textContent = 'сейчас';
-  heading.append(icon, title, time);
-  card.querySelector('.message-content').prepend(heading);
+  card.querySelector('.meta').append(time);
 }
 document.querySelector('#theme').addEventListener('change', event => {
   theme = event.target.value;
@@ -158,7 +155,7 @@ document.querySelector('#theme').addEventListener('change', event => {
   for (const card of chat.children) {
     card.__paperAnimation?.();
     card.querySelector('.glass-pane')?.remove();
-    card.querySelector('.notification-heading')?.remove();
+    card.querySelector('.notification-time')?.remove();
     if (theme === 'glass') decorateGlass(card);
     else window.animatePaper?.(card);
   }
@@ -295,10 +292,26 @@ try { savedChannel = localStorage.getItem('paper-channel') || ''; } catch {}
 input.value = params.get('channel') || savedChannel;
 channel = readChannel(input.value);
 updateURL();
-if (channel) connect();
+if (channel && !textMask) connect();
+let maskSequence = 0, maskBusy = false;
+const maskTimer = textMask ? setInterval(async () => {
+  if (maskBusy) return;
+  maskBusy = true;
+  try {
+    const response = await fetch('/api/chat', {cache:'no-store'});
+    if (!response.ok) return;
+    const messages = await response.json();
+    for (const message of messages) {
+      if (message.seq <= maskSequence) continue;
+      addMessage(message.user, message.text, message.badges, message.id);
+      maskSequence = message.seq;
+    }
+  } catch {} finally { maskBusy = false; }
+}, 100) : null;
 window.addEventListener('pagehide', () => {
   generation++;
   clearInterval(communityTimer);
+  clearInterval(maskTimer);
   clearTimeout(retryTimer);
   clearTimeout(joinTimer);
   socket?.close();

@@ -1,5 +1,8 @@
 uniform float4x4 ViewProj;
 uniform texture2d image;
+uniform texture2d text_mask;
+uniform float4 overlay_bounds;
+uniform bool has_text_mask;
 uniform float4 rects[16];
 uniform int rect_count;
 uniform float2 image_size;
@@ -48,6 +51,18 @@ float4 blur_nine(float2 uv, float2 step_uv)
 	return color / 16.0;
 }
 
+float mask_alpha(float2 uv)
+{
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)
+		return 0.0;
+	return text_mask.Sample(linear_clamp, uv).a;
+}
+
+float srgb_linear(float value)
+{
+	return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
+}
+
 float4 PSGlass(VertData v) : TARGET
 {
 	float4 original = image.Sample(linear_clamp, v.uv);
@@ -85,11 +100,37 @@ float4 PSGlass(VertData v) : TARGET
 	float2 refracted_uv = v.uv - normal * (refraction_px * rim * rim) / image_size;
 	float4 glass = blur_nine(refracted_uv, float2(blur_px, blur_px) / image_size);
 	// Work with premultiplied source color; transparent scene regions stay transparent.
-	glass.rgb = lerp(glass.rgb, float3(0.10, 0.14, 0.20) * glass.a, tint_strength);
+	glass.rgb = lerp(glass.rgb, float3(0.92, 0.92, 0.92) * glass.a, tint_strength);
 	float light = 0.35 + 0.65 * saturate(dot(normal, float2(-0.6, -0.8)));
 	float highlight = (1.0 - smoothstep(0.0, 2.5, -distance)) * edge_highlight * light;
 	glass.rgb = lerp(glass.rgb, float3(1.0, 1.0, 1.0) * glass.a, highlight);
-	return lerp(original, glass, coverage);
+	float4 result = lerp(original, glass, coverage);
+	if (has_text_mask) {
+		float2 mask_uv = (v.uv - overlay_bounds.xy) / overlay_bounds.zw;
+		float2 step_uv = 1.0 / (image_size * overlay_bounds.zw);
+		float alpha = mask_alpha(mask_uv);
+		float expanded = alpha;
+		expanded = max(expanded, mask_alpha(mask_uv + float2(step_uv.x, 0.0)));
+		expanded = max(expanded, mask_alpha(mask_uv - float2(step_uv.x, 0.0)));
+		expanded = max(expanded, mask_alpha(mask_uv + float2(0.0, step_uv.y)));
+		expanded = max(expanded, mask_alpha(mask_uv - float2(0.0, step_uv.y)));
+		expanded = max(expanded, mask_alpha(mask_uv + step_uv));
+		expanded = max(expanded, mask_alpha(mask_uv - step_uv));
+		expanded = max(expanded, mask_alpha(mask_uv + float2(step_uv.x, -step_uv.y)));
+		expanded = max(expanded, mask_alpha(mask_uv + float2(-step_uv.x, step_uv.y)));
+		float3 srgb = saturate(result.rgb / max(result.a, 0.0001));
+		float luminance = dot(float3(srgb_linear(srgb.r), srgb_linear(srgb.g), srgb_linear(srgb.b)),
+				      float3(0.2126, 0.7152, 0.0722));
+		float ink = luminance > 0.179 ? 0.025 : 1.0;
+		float opposite = luminance > 0.179 ? 1.0 : 0.025;
+		float contour_alpha = saturate(expanded - alpha) * 0.4 * coverage;
+		result.rgb = float3(opposite, opposite, opposite) * contour_alpha + result.rgb * (1.0 - contour_alpha);
+		result.a = contour_alpha + result.a * (1.0 - contour_alpha);
+		alpha *= coverage;
+		result.rgb = float3(ink, ink, ink) * alpha + result.rgb * (1.0 - alpha);
+		result.a = alpha + result.a * (1.0 - alpha);
+	}
+	return result;
 }
 
 technique Draw {

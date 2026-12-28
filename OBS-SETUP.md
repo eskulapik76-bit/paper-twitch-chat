@@ -1,5 +1,15 @@
 # Native Liquid Glass: OBS 32.2.1 / Windows x64
 
+## Adaptive text update
+
+The latest build samples a separate white-on-transparent browser text mask and chooses near-black or white per pixel based on the luminance of the finished glass. The same word can contain light and dark sections. Twitch badges remain in the visible browser and retain their colors. The text mask is a separate browser source called `Liquid Glass - text mask`, with URL `http://127.0.0.1:8765/overlay.html?theme=glass&mask=1`, dimensions 500 x 700. Do not add the mask scene on top of the final scene.
+
+`setup-obs-test.py` creates an isolated adaptive test arrangement. It requires the NEW plugin DLL, not just the older registered filter. The latest DLL cannot replace an in-use DLL: close OBS normally, run install-plugin.ps1, then reopen OBS. The package ZIP contains the latest build. Browser layout and mask receive shared messages from the local server; restart start.bat to load the updated server code.
+
+Current native mode intentionally disables entrance animations to avoid independently animated mask/text positions. Live end-to-end adaptive text rendering is NOT yet verified. This is not an exact recreation of iOS adaptive material rendering.
+
+Typography reference: https://developer.apple.com/fonts/ identifies SF Pro as the system typeface. SF Pro is not bundled or downloaded due to its restricted license. Windows uses a Segoe UI fallback, with 15px/20px regular body, 600-weight nickname and -0.24px tracking: an approximation, not identical glyph outlines or iPhone rasterization.
+
 ## Current status
 
 DLL built against OBS 32.2.1 headers and the installed obs.dll export library. Shader successfully compiled with the installed libobs D3D11 backend in a standalone test. Browser layout delivery and server validation tested. Installed at `C:\ProgramData\obs-studio\plugins\liquid-chat-glass`.

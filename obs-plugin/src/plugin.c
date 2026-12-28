@@ -30,6 +30,10 @@ struct glass_filter {
 	gs_effect_t *effect;
 	gs_eparam_t *rects_param, *count_param, *size_param, *radius_param;
 	gs_eparam_t *refraction_param, *blur_param, *tint_param, *highlight_param;
+	gs_eparam_t *text_mask_param, *overlay_bounds_param, *has_text_mask_param;
+	gs_texrender_t *text_render;
+	char *text_source;
+	bool rendering_text;
 	CRITICAL_SECTION lock;
 	char *layout_path;
 	struct glass_settings settings;
@@ -56,9 +60,12 @@ static void glass_update(void *data, obs_data_t *settings)
 {
 	struct glass_filter *filter = data;
 	char *path = bstrdup(obs_data_get_string(settings, "layout_path"));
+	char *text_source = bstrdup(obs_data_get_string(settings, "text_source"));
 	EnterCriticalSection(&filter->lock);
 	bfree(filter->layout_path);
 	filter->layout_path = path;
+	bfree(filter->text_source);
+	filter->text_source = text_source;
 	filter->settings.x = setting_number(settings, "overlay_x", -32768.0f, 32768.0f);
 	filter->settings.y = setting_number(settings, "overlay_y", -32768.0f, 32768.0f);
 	filter->settings.width = setting_number(settings, "overlay_width", 1.0f, 32768.0f);
@@ -130,10 +137,53 @@ static void glass_tick(void *data, float seconds)
 	LeaveCriticalSection(&filter->lock);
 }
 
+static gs_texture_t *render_text_mask(struct glass_filter *filter, obs_source_t *target,
+				     const char *name)
+{
+	if (!filter->text_render || !name || !*name)
+		return NULL;
+	obs_source_t *source = obs_get_source_by_name(name);
+	if (!source)
+		return NULL;
+	gs_texture_t *texture = NULL;
+	if (source == filter->source || source == target ||
+	    source == obs_filter_get_parent(filter->source))
+		goto done;
+	uint32_t width = obs_source_get_width(source);
+	uint32_t height = obs_source_get_height(source);
+	if (!width || !height)
+		goto done;
+	gs_texrender_reset(filter->text_render);
+	if (gs_texrender_begin(filter->text_render, width, height)) {
+		struct vec4 clear;
+		vec4_zero(&clear);
+		gs_blend_state_push();
+		gs_projection_push();
+		gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
+		gs_ortho(0.0f, (float)width, 0.0f, (float)height, -100.0f, 100.0f);
+		gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+		filter->rendering_text = true;
+		obs_source_video_render(source);
+		filter->rendering_text = false;
+		gs_projection_pop();
+		gs_blend_state_pop();
+		gs_texrender_end(filter->text_render);
+		texture = gs_texrender_get_texture(filter->text_render);
+	}
+
+done:
+	obs_source_release(source);
+	return texture;
+}
+
 static void glass_render(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct glass_filter *filter = data;
+	if (filter->rendering_text) {
+		obs_source_skip_video_filter(filter->source);
+		return;
+	}
 	obs_source_t *target = obs_filter_get_target(filter->source);
 	uint32_t width = target ? obs_source_get_base_width(target) : 0;
 	uint32_t height = target ? obs_source_get_base_height(target) : 0;
@@ -155,8 +205,19 @@ static void glass_render(void *data, gs_effect_t *unused)
 		rects[i].z = rects[i].z * settings.width / (float)width;
 		rects[i].w = rects[i].w * settings.height / (float)height;
 	}
+	EnterCriticalSection(&filter->lock);
+	char *text_source = filter->text_source ? bstrdup(filter->text_source) : NULL;
+	LeaveCriticalSection(&filter->lock);
+	gs_texture_t *text_mask = render_text_mask(filter, target, text_source);
+	bfree(text_source);
 	if (!obs_source_process_filter_begin(filter->source, GS_RGBA, OBS_NO_DIRECT_RENDERING))
 		return;
+	struct vec4 overlay_bounds;
+	vec4_set(&overlay_bounds, settings.x / (float)width, settings.y / (float)height,
+		 settings.width / (float)width, settings.height / (float)height);
+	gs_effect_set_texture(filter->text_mask_param, text_mask);
+	gs_effect_set_vec4(filter->overlay_bounds_param, &overlay_bounds);
+	gs_effect_set_bool(filter->has_text_mask_param, text_mask != NULL);
 	struct vec2 image_size;
 	vec2_set(&image_size, (float)width, (float)height);
 	gs_effect_set_val(filter->rects_param, rects, sizeof(rects));
@@ -178,8 +239,11 @@ static void glass_destroy(void *data)
 	obs_enter_graphics();
 	if (filter->effect)
 		gs_effect_destroy(filter->effect);
+	if (filter->text_render)
+		gs_texrender_destroy(filter->text_render);
 	obs_leave_graphics();
 	bfree(filter->layout_path);
+	bfree(filter->text_source);
 	DeleteCriticalSection(&filter->lock);
 	bfree(filter);
 }
@@ -194,6 +258,7 @@ static void *glass_create(obs_data_t *settings, obs_source_t *source)
 	obs_enter_graphics();
 	if (path)
 		filter->effect = gs_effect_create_from_file(path, &errors);
+	filter->text_render = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
 	obs_leave_graphics();
 	bfree(path);
 	if (!filter->effect) {
@@ -211,9 +276,13 @@ static void *glass_create(obs_data_t *settings, obs_source_t *source)
 	filter->blur_param = gs_effect_get_param_by_name(filter->effect, "blur_px");
 	filter->tint_param = gs_effect_get_param_by_name(filter->effect, "tint_strength");
 	filter->highlight_param = gs_effect_get_param_by_name(filter->effect, "edge_highlight");
+	filter->text_mask_param = gs_effect_get_param_by_name(filter->effect, "text_mask");
+	filter->overlay_bounds_param = gs_effect_get_param_by_name(filter->effect, "overlay_bounds");
+	filter->has_text_mask_param = gs_effect_get_param_by_name(filter->effect, "has_text_mask");
 	if (!filter->rects_param || !filter->count_param || !filter->size_param ||
 	    !filter->radius_param || !filter->refraction_param || !filter->blur_param ||
-	    !filter->tint_param || !filter->highlight_param) {
+	    !filter->tint_param || !filter->highlight_param || !filter->text_mask_param ||
+	    !filter->overlay_bounds_param || !filter->has_text_mask_param || !filter->text_render) {
 		blog(LOG_ERROR, "[liquid-chat-glass] Missing required effect parameters.");
 		glass_destroy(filter);
 		return NULL;
@@ -225,6 +294,7 @@ static void *glass_create(obs_data_t *settings, obs_source_t *source)
 static void glass_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "layout_path", "");
+	obs_data_set_default_string(settings, "text_source", "Liquid Glass - text mask");
 	obs_data_set_default_double(settings, "overlay_x", 0.0);
 	obs_data_set_default_double(settings, "overlay_y", 0.0);
 	obs_data_set_default_double(settings, "overlay_width", 500.0);
@@ -232,7 +302,7 @@ static void glass_defaults(obs_data_t *settings)
 	obs_data_set_default_double(settings, "radius", 28.0);
 	obs_data_set_default_double(settings, "refraction", 12.0);
 	obs_data_set_default_double(settings, "blur", 5.0);
-	obs_data_set_default_double(settings, "tint", 0.18);
+	obs_data_set_default_double(settings, "tint", 0.16);
 	obs_data_set_default_double(settings, "highlight", 0.35);
 }
 
@@ -240,6 +310,7 @@ static obs_properties_t *glass_properties(void *unused)
 {
 	UNUSED_PARAMETER(unused);
 	obs_properties_t *props = obs_properties_create();
+	obs_properties_add_text(props, "text_source", "Источник маски текста (имя)", OBS_TEXT_DEFAULT);
 	obs_properties_add_path(props, "layout_path", "Файл раскладки layout.txt", OBS_PATH_FILE,
 				"Текстовые файлы (*.txt);;Все файлы (*.*)", NULL);
 	obs_properties_add_float(props, "overlay_x", "Позиция оверлея X (пикс.)", -32768, 32768, 1);

@@ -9,6 +9,6 @@ try {
     Write-Host "Installed: $destination"
     Write-Host 'Restart OBS when not streaming or recording. Existing scenes were not modified.'
 } catch {
-    Write-Error "Installation failed. Run PowerShell as administrator, then run this script. $($_.Exception.Message)"
+    Write-Error "Installation failed. If OBS is running, close it normally before updating the DLL. Otherwise check folder permissions or run PowerShell as administrator. $($_.Exception.Message)"
     exit 1
 }

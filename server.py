@@ -1,4 +1,7 @@
 import json
+import math
+import os
+import threading
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -6,7 +9,19 @@ from pathlib import Path
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent
-PORT = 8765
+PORT = int(os.environ.get('CHAT_PORT', '8765'))
+LAYOUT = ROOT / 'runtime' / 'layout.txt'
+layout_lock = threading.Lock()
+
+def write_layout(rectangles, width, height):
+    lines = ['1', f'{width} {height}', str(len(rectangles))]
+    lines.extend(' '.join(f'{v:.7f}' for v in rectangle) for rectangle in rectangles)
+    LAYOUT.parent.mkdir(exist_ok=True)
+    with layout_lock:
+        temporary = LAYOUT.with_suffix('.tmp')
+        temporary.write_text('\n'.join(lines) + '\n', encoding='ascii')
+        os.replace(temporary, LAYOUT)
+
 
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -18,6 +33,38 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json({'app': 'paper-twitch-chat', 'version': 2})
             return
         super().do_GET()
+
+    def do_POST(self):
+        if self.path != '/api/layout':
+            self.send_error(404)
+            return
+        expected = f'http://{self.headers.get("Host", "")}'
+        if self.headers.get('Origin') not in (expected, None) or self.headers.get('X-Chat-Layout') != '1':
+            self.send_error(403)
+            return
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 16000:
+                raise ValueError('size')
+            data = json.loads(self.rfile.read(size))
+            width, height = int(data['width']), int(data['height'])
+            if not (1 <= width <= 16384 and 1 <= height <= 16384):
+                raise ValueError('viewport')
+            if not isinstance(data['rects'], list) or len(data['rects']) > 16:
+                raise ValueError('rects')
+            rects = []
+            for rect in data['rects']:
+                if len(rect) != 4:
+                    raise ValueError('rectangle')
+                values = [float(v) for v in rect]
+                if not all(math.isfinite(v) and 0 <= v <= 1 for v in values):
+                    raise ValueError('range')
+                rects.append(values)
+            write_layout(rects, width, height)
+        except (ValueError, KeyError, TypeError, OSError):
+            self.send_error(400)
+            return
+        self.send_json({'ok': True})
 
     def send_json(self, data):
         body = json.dumps(data).encode('utf-8')

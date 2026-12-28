@@ -10,6 +10,8 @@ let theme = (params.get('theme') || (overlay ? 'paper' : savedTheme)) === 'glass
 document.body.dataset.theme = theme;
 document.querySelector('#theme').value = theme;
 document.querySelector('#glass-note').hidden = theme !== 'glass';
+const nativeGlass = params.get('native') === '1' && overlay && theme === 'glass';
+if (nativeGlass) document.body.classList.add('native-glass');
 const samples = [
   {name:'paper_moon',text:'Какой уютный чат получился ✨',badges:'vip/1'},
   {name:'mossyfox',text:'Всем привет! Как вам новый стрим?',badges:''},

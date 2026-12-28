@@ -1,0 +1,100 @@
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float4 rects[16];
+uniform int rect_count;
+uniform float2 image_size;
+uniform float radius_px;
+uniform float refraction_px;
+uniform float blur_px;
+uniform float tint_strength;
+uniform float edge_highlight;
+
+sampler_state linear_clamp {
+	Filter = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v)
+{
+	VertData output;
+	output.pos = mul(float4(v.pos.xyz, 1.0), ViewProj);
+	output.uv = v.uv;
+	return output;
+}
+
+float rounded_distance(float2 position, float2 center, float2 half_size, float radius)
+{
+	float2 q = abs(position - center) - half_size + float2(radius, radius);
+	return length(max(q, float2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+float4 blur_nine(float2 uv, float2 step_uv)
+{
+	float4 color = image.Sample(linear_clamp, uv) * 4.0;
+	color += image.Sample(linear_clamp, uv + float2(step_uv.x, 0.0)) * 2.0;
+	color += image.Sample(linear_clamp, uv - float2(step_uv.x, 0.0)) * 2.0;
+	color += image.Sample(linear_clamp, uv + float2(0.0, step_uv.y)) * 2.0;
+	color += image.Sample(linear_clamp, uv - float2(0.0, step_uv.y)) * 2.0;
+	color += image.Sample(linear_clamp, uv + step_uv);
+	color += image.Sample(linear_clamp, uv - step_uv);
+	color += image.Sample(linear_clamp, uv + float2(step_uv.x, -step_uv.y));
+	color += image.Sample(linear_clamp, uv + float2(-step_uv.x, step_uv.y));
+	return color / 16.0;
+}
+
+float4 PSGlass(VertData v) : TARGET
+{
+	float4 original = image.Sample(linear_clamp, v.uv);
+	float2 pixel = v.uv * image_size;
+	float distance = 1000000.0;
+	float2 selected_center = float2(0.0, 0.0);
+	float2 selected_half = float2(1.0, 1.0);
+	float selected_radius = 0.0;
+	for (int i = 0; i < 16; i++) {
+		if (i < rect_count) {
+			float2 half_size = rects[i].zw * image_size * 0.5;
+			float2 center = rects[i].xy * image_size + half_size;
+			float radius = min(radius_px, min(half_size.x, half_size.y));
+			float d = rounded_distance(pixel, center, half_size, radius);
+			if (d < distance) {
+				distance = d;
+				selected_center = center;
+				selected_half = half_size;
+				selected_radius = radius;
+			}
+		}
+	}
+	// The one-pixel antialiasing band is inside the shape: outside is untouched.
+	if (distance >= 0.0)
+		return original;
+	float coverage = smoothstep(0.0, 1.0, -distance);
+	float dx = rounded_distance(pixel + float2(0.5, 0.0), selected_center, selected_half, selected_radius)
+		 - rounded_distance(pixel - float2(0.5, 0.0), selected_center, selected_half, selected_radius);
+	float dy = rounded_distance(pixel + float2(0.0, 0.5), selected_center, selected_half, selected_radius)
+		 - rounded_distance(pixel - float2(0.0, 0.5), selected_center, selected_half, selected_radius);
+	float2 gradient = float2(dx, dy);
+	float2 normal = gradient / max(length(gradient), 0.0001);
+	float rim_width = max(6.0, selected_radius * 0.8);
+	float rim = 1.0 - smoothstep(0.0, rim_width, -distance);
+	float2 refracted_uv = v.uv - normal * (refraction_px * rim * rim) / image_size;
+	float4 glass = blur_nine(refracted_uv, float2(blur_px, blur_px) / image_size);
+	// Work with premultiplied source color; transparent scene regions stay transparent.
+	glass.rgb = lerp(glass.rgb, float3(0.10, 0.14, 0.20) * glass.a, tint_strength);
+	float light = 0.35 + 0.65 * saturate(dot(normal, float2(-0.6, -0.8)));
+	float highlight = (1.0 - smoothstep(0.0, 2.5, -distance)) * edge_highlight * light;
+	glass.rgb = lerp(glass.rgb, float3(1.0, 1.0, 1.0) * glass.a, highlight);
+	return lerp(original, glass, coverage);
+}
+
+technique Draw {
+	pass {
+		vertex_shader = VSDefault(v);
+		pixel_shader = PSGlass(v);
+	}
+}

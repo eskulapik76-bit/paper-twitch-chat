@@ -4,3 +4,8 @@ Thumbs.db
 .env
 __pycache__/
 *.pyc
+.build-tools/
+.build-sdk/
+obs-plugin/build/
+obs-plugin/dist/
+runtime/

@@ -1,0 +1,61 @@
+# Native Liquid Glass: OBS 32.2.1 / Windows x64
+
+## Current status
+
+DLL built against OBS 32.2.1 headers and the installed obs.dll export library. Shader successfully compiled with the installed libobs D3D11 backend in a standalone test. Browser layout delivery and server validation tested. Installed at `C:\ProgramData\obs-studio\plugins\liquid-chat-glass`.
+
+**Not yet verified:** loading the plugin and the complete visual result in a live OBS scene. OBS was left running; existing scenes were not modified. This is an experimental plugin, not a signed release.
+
+## Automatic isolated test setup
+
+After restarting OBS normally, run `python obs-status.py`. It should report `pluginAvailable: true`. These helper scripts require `obsws-python` in `.build-tools` and read the existing local OBS WebSocket configuration without printing the password.
+
+Run `python setup-obs-test.py` to create **Liquid Glass - TEST** with a lined test background, native filter and chat. It refuses to modify scenes during streaming/recording, does not replace existing scenes and does not switch the active scene. Select the new scene manually to inspect it. Send a new Twitch message to populate the chat. Do not keep another native=1 browser preview open concurrently.
+
+A ready-to-install experimental archive is included at `obs-plugin/liquid-chat-glass-windows-x64.zip`. Extract its `liquid-chat-glass` folder into `%ProgramData%\obs-studio\plugins` while OBS is closed. The archive includes the built DLL and effect file.
+
+## Configure
+
+1. Stop streaming/recording before restarting OBS. Restart it normally (third-party plugins must be enabled).
+2. Start `start.bat` in the project folder.
+3. Make a separate background scene containing game, camera, and other content that should appear behind the chat. Do not put the chat browser in that background scene.
+4. In a separate final scene, add that background scene as a full-canvas, unrotated source at X=0, Y=0, scale=1.
+5. Open Filters for the background scene source. Add **Жидкое стекло чата (фон)**.
+6. Select the layout file:
+
+   `C:\Users\PC\Desktop\chattwitch\runtime\layout.txt`
+
+7. Add a browser source ABOVE the background scene in the final scene, with URL:
+
+   `http://127.0.0.1:8765/overlay.html?channel=strypoff13&theme=glass&native=1`
+
+8. Browser source dimensions: 500 x 700. Keep it unrotated and unscaled for the first test. Set its top-left X/Y as desired.
+9. Enter the same X/Y in the filter's overlay position fields. Set overlay width=500 and height=700. These values refer to pixels in the background scene's native coordinate space, not necessarily the output resolution.
+10. Send a new Twitch message. Empty chat produces no glass regions.
+
+The shader modifies actual background scene pixels only within the rounded card boundaries. Text is rendered above by the browser with its existing dark readability backing. Refraction is most visible along the exposed glass edges; the backing intentionally reduces visibility under the text.
+
+## Starting settings
+
+- Corner radius: 28 px
+- Refraction: 12 px
+- Blur: 5 px
+- Tint: 0.18
+- Edge highlight: 0.35
+
+Do not apply the filter to the final scene containing the browser: that would distort the text too. Do not add the final scene to its own background scene (recursive composition).
+
+## Limitations
+
+- One native browser instance / one shared layout file. Do not leave a second `native=1` preview open while OBS uses it; they would overwrite each other's positions.
+- Up to 16 cards. Layout polling is 10 Hz, so fast animations can show a small alignment lag. Refraction is not frame-synchronized with CEF.
+- Rotation/cropping/nonuniform scaling require manual mapping and are not automatically handled.
+- Layout older than 3 seconds is ignored, preventing frozen glass regions after the browser stops publishing.
+- First release targets SDR; HDR color behavior and GPU cost have not been benchmarked.
+- If the filter is missing, inspect the OBS log for liquid-chat-glass. Installed files do not prove successful module loading.
+
+## Remove / rebuild
+
+Close OBS and remove `C:\ProgramData\obs-studio\plugins\liquid-chat-glass` to uninstall. No scene files are changed by the installer.
+
+The local build used `python build-plugin.py` with Zig from `.build-tools`, OBS 32.2.1 sources in `.build-sdk`, and the installed OBS DLL. These downloaded dependencies are git-ignored. The CMake alternative is described in `obs-plugin/README.md`.

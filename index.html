@@ -7,6 +7,9 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="paper.css">
+  <link rel="stylesheet" href="badges.css">
+  <script>if(new URLSearchParams(location.search).get('overlay')==='1')document.documentElement.classList.add('obs-root');</script>
+  <style>html.obs-root,html.obs-root body{background:transparent!important}</style>
 </head>
 <body>
   <main class="stage" aria-label="Предпросмотр чата">
@@ -23,8 +26,12 @@
     <button class="sample" id="sample">＋ Добавить тестовое сообщение</button>
     <div class="divider"></div>
     <label>Ссылка для OBS</label>
-    <div class="url-box"><code id="overlay-url">file://…/index.html</code><button id="copy" title="Копировать">⧉</button></div>
+    <div class="url-box"><input id="overlay-url" readonly aria-label="Ссылка для OBS"><button id="copy" title="Копировать">⧉</button></div>
+    <a id="open-overlay" target="_blank" rel="noopener">Открыть виджет OBS ↗</a>
     <p class="hint">Запустите <b>start.bat</b>. В OBS: «Браузер» → снимите «Локальный файл» → вставьте ссылку выше. Размер: 500 × 700. В ссылке сохраняется канал; фон прозрачный, панель скрыта.</p>
+    <div class="divider"></div>
+    <label>Значки Telegram и Discord</label>
+    <p class="hint">В файле <b>community.json</b> добавьте Twitch-ники в списки telegram и discord. Значки с золотой рамкой появятся в течение 15 секунд. Это ручное назначение, не автоматическая проверка подписки.</p>
     <div class="footer">Бумага раскрывается — разговор оживает.</div>
   </aside>
   <script src="paper.js"></script>

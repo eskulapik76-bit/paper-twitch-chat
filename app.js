@@ -11,11 +11,68 @@ const samples = [
   {name:'littlefern',text:'🍵 уже с чаем, можно начинать',badges:'subscriber/1'},
   {name:'streamkeeper',text:'Добро пожаловать на стрим!',badges:'broadcaster/1'}
 ];
-const marks = {
-  broadcaster:['♛','Владелец канала'], moderator:['⚔','Модератор'],
-  admin:['◆','Администратор Twitch'], staff:['⚙','Сотрудник Twitch'],
-  vip:['♦','VIP'], subscriber:['★','Подписчик'], founder:['★','Основатель']
-};
+let badgeCatalog = {}, channelBadges = {}, community = {telegram:[], discord:[]};
+function renderBadges(row) {
+  row.replaceChildren();
+  for (const entry of (row.dataset.badges || '').split(',')) {
+    const [type, version] = entry.split('/');
+    const versions = channelBadges[type] || badgeCatalog[type];
+    const badge = versions?.[version] || versions?.['1'] || Object.values(versions || {})[0];
+    if (!badge) continue;
+    const image = document.createElement('img');
+    image.className = 'twitch-badge';
+    image.width = image.height = 20;
+    image.src = badge.url;
+    image.alt = image.title = badge.title;
+    image.onerror = () => image.remove();
+    row.append(image);
+  }
+  for (const type of ['telegram', 'discord']) {
+    if (!(community[type] || []).includes(row.dataset.user)) continue;
+    const image = document.createElement('img');
+    image.className = 'community-badge';
+    image.src = `assets/${type}.svg`;
+    image.alt = image.title = type === 'telegram' ? 'Telegram · назначено владельцем' : 'Discord · назначено владельцем';
+    image.width = image.height = 22;
+    row.append(image);
+  }
+}
+function refreshBadges() {
+  document.querySelectorAll('.badge-row').forEach(renderBadges);
+}
+async function loadBadges() {
+  try {
+    const response = await fetch('badges.json');
+    if (!response.ok) throw new Error('badges');
+    badgeCatalog = await response.json();
+    refreshBadges();
+  } catch { console.warn('Не удалось загрузить Twitch-значки. Откройте через start.bat.'); }
+}
+async function loadChannelBadges(login) {
+  channelBadges = {};
+  try {
+    const response = await fetch(`https://api.ivr.fi/v2/twitch/badges/channel?login=${encodeURIComponent(login)}`, {signal:AbortSignal.timeout(8000)});
+    if (!response.ok) return;
+    const sets = await response.json();
+    if (channel !== login || !Array.isArray(sets)) return;
+    for (const set of sets) {
+      channelBadges[set.set_id] = Object.fromEntries(set.versions.map(v => [v.id, {url:v.image_url_2x, title:v.title}]));
+    }
+    refreshBadges();
+  } catch { /* Глобальные оригинальные значки доступны локально. */ }
+}
+async function loadCommunity() {
+  try {
+    const response = await fetch(`community.json?t=${Date.now()}`, {cache:'no-store'});
+    if (!response.ok) return;
+    const data = await response.json();
+    for (const type of ['telegram', 'discord']) community[type] = Array.isArray(data[type]) ? data[type].filter(v => typeof v === 'string').map(v => v.toLowerCase()) : [];
+    refreshBadges();
+  } catch {}
+}
+loadBadges();
+loadCommunity();
+const communityTimer = setInterval(loadCommunity, 15000);
 let sampleIndex = 0, socket = null, channel = '', generation = 0;
 let retryTimer, joinTimer, retries = 0;
 function setStatus(text, state = '') {
@@ -32,15 +89,12 @@ function addMessage(user, text, badges = '', id = '') {
   content.className = 'message-content';
   const meta = document.createElement('div');
   meta.className = 'meta';
-  for (const entry of badges.split(',')) {
-    const type = entry.split('/')[0];
-    if (!marks[type]) continue;
-    const badge = document.createElement('span');
-    badge.className = `badge ${type}`;
-    badge.textContent = marks[type][0];
-    badge.title = marks[type][1];
-    meta.append(badge);
-  }
+  const badgeRow = document.createElement('span');
+  badgeRow.className = 'badge-row';
+  badgeRow.dataset.badges = badges;
+  badgeRow.dataset.user = user.toLowerCase();
+  renderBadges(badgeRow);
+  meta.append(badgeRow);
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = user;
@@ -70,9 +124,12 @@ function parseIRC(line) {
   return {tags, prefix:match[2] || '', command:match[3], args:split < 0 ? rest : rest.slice(0, split), text:split < 0 ? '' : rest.slice(split + 2)};
 }
 function updateURL() {
-  const url = new URL(location.href);
-  url.search = new URLSearchParams({overlay:'1', channel}).toString();
-  document.querySelector('#overlay-url').textContent = url.href;
+  const base = location.protocol === 'file:' ? 'http://127.0.0.1:8765/index.html' : location.href;
+  const url = new URL('overlay.html', base);
+  url.search = new URLSearchParams({channel}).toString();
+  url.hash = '';
+  document.querySelector('#overlay-url').value = url.href;
+  document.querySelector('#open-overlay').href = url.href;
   return url.href;
 }
 function readChannel(value) {
@@ -86,6 +143,7 @@ function connect() {
   retries = 0;
   try { localStorage.setItem('paper-channel', channel); } catch {}
   updateURL();
+  loadChannelBadges(channel);
   openSocket();
 }
 function openSocket() {
@@ -157,9 +215,23 @@ document.querySelector('#sample').addEventListener('click', () => {
 });
 document.querySelector('#connect').addEventListener('click', connect);
 input.addEventListener('keydown', event => { if (event.key === 'Enter') connect(); });
+input.addEventListener('input', () => {
+  const next = readChannel(input.value);
+  if (next) {
+    const url = new URL(updateURL());
+    url.searchParams.set('channel', next);
+    document.querySelector('#overlay-url').value = url.href;
+    document.querySelector('#open-overlay').href = url.href;
+  }
+});
 document.querySelector('#copy').addEventListener('click', async () => {
   try {
-    await navigator.clipboard.writeText(updateURL());
+    const next = readChannel(input.value);
+    if (!next) { setStatus('Сначала укажите канал, затем копируйте ссылку OBS.', 'error'); return; }
+    const url = new URL(updateURL());
+    url.searchParams.set('channel', next);
+    document.querySelector('#overlay-url').value = url.href;
+    await navigator.clipboard.writeText(url.href);
     document.querySelector('#copy').textContent = '✓';
     setTimeout(() => document.querySelector('#copy').textContent = '⧉', 1200);
   } catch { setStatus('Копирование недоступно — выделите ссылку вручную.', 'error'); }
@@ -172,6 +244,7 @@ updateURL();
 if (channel) connect();
 window.addEventListener('pagehide', () => {
   generation++;
+  clearInterval(communityTimer);
   clearTimeout(retryTimer);
   clearTimeout(joinTimer);
   socket?.close();

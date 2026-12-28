@@ -1,0 +1,68 @@
+{
+  "admin": {
+    "1": {
+      "url": "assets/badges/admin-1.png",
+      "title": "Admin"
+    }
+  },
+  "broadcaster": {
+    "1": {
+      "url": "assets/badges/broadcaster-1.png",
+      "title": "Broadcaster"
+    }
+  },
+  "founder": {
+    "0": {
+      "url": "assets/badges/founder-0.png",
+      "title": "Founder"
+    }
+  },
+  "moderator": {
+    "1": {
+      "url": "assets/badges/moderator-1.png",
+      "title": "Moderator"
+    }
+  },
+  "staff": {
+    "1": {
+      "url": "assets/badges/staff-1.png",
+      "title": "Staff"
+    }
+  },
+  "subscriber": {
+    "0": {
+      "url": "assets/badges/subscriber-0.png",
+      "title": "Subscriber"
+    },
+    "1": {
+      "url": "assets/badges/subscriber-1.png",
+      "title": "Subscriber"
+    },
+    "2": {
+      "url": "assets/badges/subscriber-2.png",
+      "title": "2-Month Subscriber"
+    },
+    "3": {
+      "url": "assets/badges/subscriber-3.png",
+      "title": "3-Month Subscriber"
+    },
+    "4": {
+      "url": "assets/badges/subscriber-4.png",
+      "title": "6-Month Subscriber"
+    },
+    "5": {
+      "url": "assets/badges/subscriber-5.png",
+      "title": "9-Month Subscriber"
+    },
+    "6": {
+      "url": "assets/badges/subscriber-6.png",
+      "title": "6-Month Subscriber"
+    }
+  },
+  "vip": {
+    "1": {
+      "url": "assets/badges/vip-1.png",
+      "title": "VIP"
+    }
+  }
+}

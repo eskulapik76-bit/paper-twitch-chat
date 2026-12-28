@@ -4,7 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Листок — Twitch Chat для OBS</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="paper.css">
 </head>
 <body>
   <main class="stage" aria-label="Предпросмотр чата">
@@ -22,9 +24,10 @@
     <div class="divider"></div>
     <label>Ссылка для OBS</label>
     <div class="url-box"><code id="overlay-url">file://…/index.html</code><button id="copy" title="Копировать">⧉</button></div>
-    <p class="hint">В OBS: «Источники» → «Браузер» → укажите локальный файл <b>index.html</b>. Размер: 500 × 700.</p>
+    <p class="hint">Запустите <b>start.bat</b>. В OBS: «Браузер» → снимите «Локальный файл» → вставьте ссылку выше. Размер: 500 × 700. В ссылке сохраняется канал; фон прозрачный, панель скрыта.</p>
     <div class="footer">Бумага раскрывается — разговор оживает.</div>
   </aside>
+  <script src="paper.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

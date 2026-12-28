@@ -33,6 +33,7 @@ struct glass_filter {
 	gs_eparam_t *text_mask_param, *overlay_bounds_param, *has_text_mask_param;
 	gs_texrender_t *text_render;
 	char *text_source;
+	obs_source_t *held_text_source;
 	bool rendering_text;
 	CRITICAL_SECTION lock;
 	char *layout_path;
@@ -133,6 +134,21 @@ static void glass_tick(void *data, float seconds)
 	if (filter->elapsed >= POLL_SECONDS) {
 		filter->elapsed = 0.0;
 		read_layout(filter);
+		obs_source_t *mask = obs_get_source_by_name(filter->text_source ? filter->text_source : "");
+		if (mask == filter->source || mask == obs_filter_get_parent(filter->source)) {
+			obs_source_release(mask);
+			mask = NULL;
+		}
+		if (mask != filter->held_text_source) {
+			if (filter->held_text_source) {
+				obs_source_dec_showing(filter->held_text_source);
+				obs_source_release(filter->held_text_source);
+			}
+			filter->held_text_source = mask;
+			if (mask) obs_source_inc_showing(mask);
+		} else {
+			obs_source_release(mask);
+		}
 	}
 	LeaveCriticalSection(&filter->lock);
 }
@@ -244,6 +260,10 @@ static void glass_destroy(void *data)
 	obs_leave_graphics();
 	bfree(filter->layout_path);
 	bfree(filter->text_source);
+	if (filter->held_text_source) {
+		obs_source_dec_showing(filter->held_text_source);
+		obs_source_release(filter->held_text_source);
+	}
 	DeleteCriticalSection(&filter->lock);
 	bfree(filter);
 }

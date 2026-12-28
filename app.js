@@ -293,6 +293,9 @@ input.value = params.get('channel') || savedChannel;
 channel = readChannel(input.value);
 updateURL();
 if (channel && !textMask) connect();
+if (params.get('demo') === '1' && !textMask) {
+  addMessage('ContrastTest', 'Проверка стекла: светлый текст на тёмном фоне и тёмный на светлом.', 'vip/1');
+}
 let maskSequence = 0, maskBusy = false;
 const maskTimer = textMask ? setInterval(async () => {
   if (maskBusy) return;

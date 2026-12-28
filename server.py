@@ -26,6 +26,9 @@ def write_layout(rectangles, width, height):
         os.replace(temporary, LAYOUT)
 
 
+class ChatHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
@@ -100,7 +103,7 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     address = f'http://127.0.0.1:{PORT}'
     try:
-        server = ThreadingHTTPServer(('127.0.0.1', PORT), partial(Handler, directory=str(ROOT)))
+        server = ChatHTTPServer(('127.0.0.1', PORT), partial(Handler, directory=str(ROOT)))
     except OSError:
         try:
             with urlopen(address + '/health', timeout=2) as response:

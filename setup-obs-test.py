@@ -29,6 +29,8 @@ client.create_input(mask_scene, mask_name, 'browser_source', {
     'url':'http://127.0.0.1:8765/overlay.html?theme=glass&mask=1',
     'width':500, 'height':700, 'shutdown':False,
 }, True)
+mask_item = client.send('CreateSceneItem', {'sceneName':scene, 'sourceName':mask_name, 'sceneItemEnabled':True})
+client.set_scene_item_transform(scene, mask_item.scene_item_id, {'positionX':-2000.0, 'positionY':0.0})
 client.create_input(scene, background, 'browser_source', {
     'url':'http://127.0.0.1:8765/glass-test-background.html',
     'width':width, 'height':height, 'shutdown':False,
@@ -42,7 +44,7 @@ client.create_source_filter(background, 'Liquid Glass refraction', 'liquid-chat-
     'text_source':mask_name,
 })
 client.create_input(scene, browser, 'browser_source', {
-    'url':'http://127.0.0.1:8765/overlay.html?channel=strypoff13&theme=glass&native=1',
+    'url':'http://127.0.0.1:8765/overlay.html?channel=strypoff13&theme=glass&native=1&demo=1',
     'width':500, 'height':700, 'shutdown':False,
 }, True)
 item = client.get_scene_item_id(scene, browser).scene_item_id

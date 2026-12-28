@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="paper.css">
   <link rel="stylesheet" href="badges.css">
+  <link rel="stylesheet" href="glass.css">
   <script>if(new URLSearchParams(location.search).get('overlay')==='1')document.documentElement.classList.add('obs-root');</script>
   <style>html.obs-root,html.obs-root body{background:transparent!important}</style>
 </head>
@@ -22,7 +23,10 @@
     <div class="input-row"><span>@</span><input id="channel" placeholder="имя_канала" autocomplete="off"><button id="connect">Подключить</button></div>
     <p class="hint">Подключение к публичному чату через IRC. Авторизация не нужна.</p>
     <div class="divider"></div>
-    <label>Предпросмотр</label>
+    <label for="theme">Стиль сообщений</label>
+    <select id="theme"><option value="paper">Бумага в клетку</option><option value="glass">iOS · Liquid Glass</option></select>
+    <p class="hint" id="glass-note" hidden>Размытие и преломление работают для фона внутри страницы. Источник OBS не может искажать игру или камеру под ним.</p>
+    <label style="margin-top:16px">Предпросмотр</label>
     <button class="sample" id="sample">＋ Добавить тестовое сообщение</button>
     <div class="divider"></div>
     <label>Ссылка для OBS</label>
@@ -34,6 +38,13 @@
     <p class="hint">В файле <b>community.json</b> добавьте Twitch-ники в списки telegram и discord. Значки с золотой рамкой появятся в течение 15 секунд. Это ручное назначение, не автоматическая проверка подписки.</p>
     <div class="footer">Бумага раскрывается — разговор оживает.</div>
   </aside>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
+    <defs><filter id="glass-refraction" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.018" numOctaves="2" seed="4" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="2" result="softNoise"/>
+      <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="18" xChannelSelector="R" yChannelSelector="G"/>
+    </filter></defs>
+  </svg>
   <script src="paper.js"></script>
   <script src="app.js"></script>
 </body>

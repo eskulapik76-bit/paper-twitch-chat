@@ -4,6 +4,12 @@ const input = document.querySelector('#channel');
 const params = new URLSearchParams(location.search);
 const overlay = params.get('overlay') === '1';
 if (overlay) document.body.classList.add('overlay');
+let savedTheme = 'paper';
+try { savedTheme = localStorage.getItem('chat-theme') || 'paper'; } catch {}
+let theme = (params.get('theme') || (overlay ? 'paper' : savedTheme)) === 'glass' ? 'glass' : 'paper';
+document.body.dataset.theme = theme;
+document.querySelector('#theme').value = theme;
+document.querySelector('#glass-note').hidden = theme !== 'glass';
 const samples = [
   {name:'paper_moon',text:'Какой уютный чат получился ✨',badges:'vip/1'},
   {name:'mossyfox',text:'Всем привет! Как вам новый стрим?',badges:''},
@@ -104,12 +110,58 @@ function addMessage(user, text, badges = '', id = '') {
   body.textContent = text;
   content.append(meta, body);
   card.append(content);
+  const oldPositions = new Map([...chat.children].map(c => [c, c.getBoundingClientRect().top]));
   chat.append(card);
-  while (chat.children.length > 25 || (chat.scrollHeight > chat.clientHeight && chat.children.length > 1)) {
+  if (theme === 'glass') decorateGlass(card);
+  const gap = parseFloat(getComputedStyle(chat).rowGap) || 0;
+  const padding = parseFloat(getComputedStyle(chat).paddingTop) + parseFloat(getComputedStyle(chat).paddingBottom);
+  const usedHeight = () => [...chat.children].reduce((sum, item) => sum + item.offsetHeight, padding) + Math.max(0, chat.children.length - 1) * gap;
+  while (chat.children.length > 25 || (usedHeight() > chat.clientHeight && chat.children.length > 1)) {
     chat.firstElementChild.remove();
   }
-  window.animatePaper?.(card);
+  if (theme === 'paper') window.animatePaper?.(card);
+  else {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const [oldCard, top] of oldPositions) {
+        if (!oldCard.isConnected) continue;
+        const delta = top - oldCard.getBoundingClientRect().top;
+        if (delta) oldCard.animate([{transform:`translateY(${delta}px)`},{transform:'translateY(0)'}], {duration:420,easing:'cubic-bezier(.22,.8,.25,1)'});
+      }
+    }
+  }
 }
+function decorateGlass(card) {
+  const pane = document.createElement('div');
+  pane.className = 'glass-pane';
+  pane.setAttribute('aria-hidden', 'true');
+  card.prepend(pane);
+  const heading = document.createElement('div');
+  heading.className = 'notification-heading';
+  const icon = document.createElement('span');
+  icon.className = 'notification-app';
+  icon.textContent = '▣';
+  const title = document.createElement('span');
+  title.textContent = 'TWITCH';
+  const time = document.createElement('span');
+  time.className = 'notification-time';
+  time.textContent = 'сейчас';
+  heading.append(icon, title, time);
+  card.querySelector('.message-content').prepend(heading);
+}
+document.querySelector('#theme').addEventListener('change', event => {
+  theme = event.target.value;
+  try { localStorage.setItem('chat-theme', theme); } catch {}
+  document.body.dataset.theme = theme;
+  document.querySelector('#glass-note').hidden = theme !== 'glass';
+  for (const card of chat.children) {
+    card.__paperAnimation?.();
+    card.querySelector('.glass-pane')?.remove();
+    card.querySelector('.notification-heading')?.remove();
+    if (theme === 'glass') decorateGlass(card);
+    else window.animatePaper?.(card);
+  }
+  updateURL();
+});
 function parseIRC(line) {
   const match = line.match(/^(?:@([^ ]+) )?(?::([^ ]+) )?([^ ]+)(?: (.*))?$/);
   if (!match) return null;
@@ -126,7 +178,7 @@ function parseIRC(line) {
 function updateURL() {
   const base = location.protocol === 'file:' ? 'http://127.0.0.1:8765/index.html' : location.href;
   const url = new URL('overlay.html', base);
-  url.search = new URLSearchParams({channel}).toString();
+  url.search = new URLSearchParams({channel:readChannel(input.value) || channel, theme}).toString();
   url.hash = '';
   document.querySelector('#overlay-url').value = url.href;
   document.querySelector('#open-overlay').href = url.href;

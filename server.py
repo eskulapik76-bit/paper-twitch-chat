@@ -73,6 +73,9 @@ class Handler(SimpleHTTPRequestHandler):
                     for key, limit in [('user',100),('text',2000),('badges',1000),('id',200)]:
                         if not isinstance(card.get(key, ''), str) or len(card.get(key, '')) > limit:
                             raise ValueError('card')
+                    badge_width = card.get('badgeWidth', 0)
+                    if not isinstance(badge_width, (int, float)) or not math.isfinite(badge_width) or not 0 <= badge_width <= 16384:
+                        raise ValueError('badgeWidth')
                     if len(card['rect']) != 4 or not all(isinstance(v,(int,float)) and math.isfinite(v) and 0 <= v <= 1 for v in card['rect']):
                         raise ValueError('rect')
                 revision = str(data['revision'])[:100]

@@ -54,6 +54,32 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(messages[-1]['text'], message['text'])
         self.assertGreater(messages[-1]['seq'], 0)
 
+    def post_state(self, cards, revision='test-state'):
+        return urlopen(Request(self.address + '/api/state', data=json.dumps({'revision':revision,'cards':cards}).encode(), headers={
+            'Content-Type':'application/json','X-Chat-Layout':'1','Origin':self.address,
+        }))
+
+    def test_state_snapshot_and_clear(self):
+        cards = [{'user':'tester','text':'Adaptive text','badges':'vip/1','id':'one','rect':[0.1,0.7,0.8,0.2]}]
+        with self.post_state(cards):
+            pass
+        with urlopen(self.address + '/api/state') as response:
+            self.assertEqual(json.load(response), {'revision':'test-state','cards':cards})
+        with self.post_state([], 'cleared'):
+            pass
+        with urlopen(self.address + '/api/state') as response:
+            self.assertEqual(json.load(response), {'revision':'cleared','cards':[]})
+
+    def test_state_rejects_invalid_coordinates(self):
+        with self.assertRaises(HTTPError) as error:
+            self.post_state([{'user':'tester','text':'bad','rect':[0,0,float('nan'),1]}])
+        self.assertEqual(error.exception.code, 400)
+
+    def test_state_rejects_too_many_cards(self):
+        with self.assertRaises(HTTPError) as error:
+            self.post_state([{'rect':[0,0,1,1]}] * 17)
+        self.assertEqual(error.exception.code, 400)
+
     def test_reject_invalid_rectangle(self):
         with self.assertRaises(HTTPError) as error:
             self.request({'width':500,'height':700,'rects':[[0,0,float('nan'),1]]})

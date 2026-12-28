@@ -14,7 +14,7 @@ Typography reference: https://developer.apple.com/fonts/ identifies SF Pro as th
 
 DLL built against OBS 32.2.1 headers and the installed obs.dll export library. Shader successfully compiled with the installed libobs D3D11 backend in a standalone test. Browser layout delivery and server validation tested. Installed at `C:\ProgramData\obs-studio\plugins\liquid-chat-glass`.
 
-**Not yet verified:** loading the plugin and the complete visual result in a live OBS scene. OBS was left running; existing scenes were not modified. This is an experimental plugin, not a signed release.
+Verified in OBS: per-pixel text adaptation on a split black/white background, including reversing the background without refreshing the chat source. The same text changed from white to dark and back according to the background. This is an experimental plugin, not a signed release. Live Twitch delivery and arbitrary moving video still require separate verification.
 
 ## Automatic isolated test setup
 
@@ -43,7 +43,7 @@ A ready-to-install experimental archive is included at `obs-plugin/liquid-chat-g
 9. Enter the same X/Y in the filter's overlay position fields. Set overlay width=500 and height=700. These values refer to pixels in the background scene's native coordinate space, not necessarily the output resolution.
 10. Send a new Twitch message. Empty chat produces no glass regions.
 
-The shader modifies actual background scene pixels only within the rounded card boundaries. Text is rendered above by the browser with its existing dark readability backing. Refraction is most visible along the exposed glass edges; the backing intentionally reduces visibility under the text.
+The shader modifies actual background pixels only within the rounded card boundaries. In native mode the visible browser retains colored badges, while a separate transparent text mask provides glyph alpha to the shader. Text color is selected per pixel on every rendered frame from the finished glass luminance; there is no dark inner text backing. The mask follows the current `/api/state` snapshot, including removals and badge-row widths. The publisher refreshes the snapshot every two seconds so it recovers after a local server restart.
 
 ## Starting settings
 

@@ -1,6 +1,6 @@
 (() => {
   if (!document.body.classList.contains('native-glass')) return;
-  let busy = false, lastState = '';
+  let busy = false, lastState = '', lastPublished = 0, revision = '';
   async function publish() {
     if (busy) return;
     busy = true;
@@ -14,14 +14,19 @@
         const bottom = Math.max(top, Math.min(height, r.bottom));
         return {user:card.querySelector('.name').textContent,text:card.querySelector('.text').textContent,
           badges:card.querySelector('.badge-row').dataset.badges || '',id:card.dataset.id,
+          badgeWidth:card.querySelector('.badge-row').getBoundingClientRect().width,
           rect:[left/width,top/height,(right-left)/width,(bottom-top)/height]};
       }).filter(card => card.rect[2] > 0 && card.rect[3] > 0);
       const headers = {'Content-Type':'application/json','X-Chat-Layout':'1'};
       await fetch('/api/layout', {method:'POST',headers,body:JSON.stringify({width,height,rects:cards.map(c=>c.rect)})});
       const serialized = JSON.stringify(cards);
-      if (serialized !== lastState) {
-        const response = await fetch('/api/state', {method:'POST',headers,body:JSON.stringify({revision:Date.now().toString(),cards})});
-        if (response.ok) lastState = serialized;
+      if (serialized !== lastState) revision = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      if (serialized !== lastState || Date.now() - lastPublished >= 2000) {
+        const response = await fetch('/api/state', {method:'POST',headers,body:JSON.stringify({revision,cards})});
+        if (response.ok) {
+          lastState = serialized;
+          lastPublished = Date.now();
+        }
       }
     } catch { /* Публикация повторяется после восстановления локального сервера. */ }
     finally { busy = false; }

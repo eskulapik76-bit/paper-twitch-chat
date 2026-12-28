@@ -308,7 +308,10 @@ const maskTimer = textMask ? setInterval(async () => {
     chat.replaceChildren();
     for (const message of state.cards) {
       addMessage(message.user, message.text, message.badges, message.id);
-
+      if (Number.isFinite(message.badgeWidth)) {
+        const row = chat.lastElementChild?.querySelector('.badge-row');
+        if (row) Object.assign(row.style, {display:message.badgeWidth > 0 ? 'inline-flex' : 'none',width:`${message.badgeWidth}px`});
+      }
     }
     maskRevision = state.revision;
   } catch {} finally { maskBusy = false; }
